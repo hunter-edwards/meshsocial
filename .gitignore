@@ -1,0 +1,7 @@
+posts.db
+posts.db-wal
+posts.db-shm
+__pycache__/
+*.pyc
+.env
+*.identity

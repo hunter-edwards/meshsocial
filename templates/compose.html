@@ -1,0 +1,66 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="bg-slate-800 rounded-lg p-4 border border-slate-700">
+    <h2 class="text-lg font-semibold text-slate-200 mb-4">
+        {% if reply_to %}Reply{% else %}New Post{% endif %}
+    </h2>
+
+    {% if reply_to %}
+    <p class="text-xs text-slate-500 mb-3">↩ Replying to <code>{{ reply_to[:12] }}…</code></p>
+    {% endif %}
+
+    <form action="/htmx/post" method="post">
+        <input type="hidden" name="reply_to" value="{{ reply_to }}">
+        <input type="hidden" name="post_type" value="{{ 'reply' if reply_to else 'post' }}">
+
+        <textarea
+            name="content"
+            id="post-content"
+            rows="4"
+            maxlength="2000"
+            placeholder="What's happening on the mesh?"
+            class="w-full bg-slate-900 text-slate-200 rounded-lg p-3 border border-slate-600 focus:border-emerald-500 focus:outline-none resize-none"
+            oninput="updateCounter()"
+            required
+        ></textarea>
+
+        <div class="flex items-center justify-between mt-3">
+            <div class="text-sm">
+                <span id="char-count" class="text-slate-500">0</span>
+                <span class="text-slate-600">/</span>
+                <span class="text-slate-600">350</span>
+                <span id="lora-warning" class="text-yellow-500 text-xs ml-2 hidden">
+                    ⚠ May not fit in a single LoRa packet
+                </span>
+            </div>
+            <button type="submit"
+                class="bg-emerald-600 hover:bg-emerald-500 text-white font-semibold px-6 py-2 rounded-lg transition">
+                Post
+            </button>
+        </div>
+    </form>
+</div>
+
+<script>
+function updateCounter() {
+    const textarea = document.getElementById('post-content');
+    const counter = document.getElementById('char-count');
+    const warning = document.getElementById('lora-warning');
+    const len = textarea.value.length;
+
+    counter.textContent = len;
+
+    if (len > 350) {
+        counter.className = 'text-red-400 font-semibold';
+        warning.classList.remove('hidden');
+    } else if (len > 300) {
+        counter.className = 'text-yellow-400';
+        warning.classList.add('hidden');
+    } else {
+        counter.className = 'text-slate-500';
+        warning.classList.add('hidden');
+    }
+}
+</script>
+{% endblock %}

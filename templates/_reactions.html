@@ -1,0 +1,24 @@
+{% for r in reactions %}
+<form hx-post="/htmx/react" hx-target="#reactions-{{ post_hash }}" hx-swap="innerHTML" class="inline">
+    <input type="hidden" name="post_id" value="{{ post_hash }}">
+    <input type="hidden" name="emoji_index" value="{{ r.index }}">
+    <button type="submit"
+        class="bg-slate-700 hover:bg-slate-600 rounded-full px-2 py-0.5 text-xs transition">
+        {{ r.emoji }} <span class="text-slate-400">{{ r.count }}</span>
+    </button>
+</form>
+{% endfor %}
+<div class="relative inline-block">
+    <button onclick="this.nextElementSibling.classList.toggle('hidden')"
+        class="bg-slate-700 hover:bg-slate-600 rounded-full px-2 py-0.5 text-xs transition">+</button>
+    <div class="hidden absolute bottom-full left-0 mb-1 bg-slate-700 rounded-lg p-1 flex gap-1 z-10 shadow-lg">
+        {% for emoji in emoji_set %}
+        <form hx-post="/htmx/react" hx-target="#reactions-{{ post_hash }}" hx-swap="innerHTML" class="inline">
+            <input type="hidden" name="post_id" value="{{ post_hash }}">
+            <input type="hidden" name="emoji_index" value="{{ loop.index0 }}">
+            <button type="submit" onclick="this.closest('.relative').querySelector('div').classList.add('hidden')"
+                class="hover:bg-slate-600 rounded p-1 text-sm">{{ emoji }}</button>
+        </form>
+        {% endfor %}
+    </div>
+</div>

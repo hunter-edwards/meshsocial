@@ -1,0 +1,74 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div id="feed-container">
+    {% if not posts %}
+    <div class="text-center py-16 text-slate-500">
+        <p class="text-xl mb-2">No posts yet</p>
+        <p class="text-sm">
+            {% if tab == 'feed' %}
+            Follow some nodes or <a href="/compose" class="text-emerald-400 hover:underline">write the first post</a>.
+            {% else %}
+            No popular posts in the last 24 hours.
+            {% endif %}
+        </p>
+    </div>
+    {% endif %}
+
+    {% for post in posts %}
+    <article class="bg-slate-800 rounded-lg p-4 mb-3 border border-slate-700">
+        <!-- Header -->
+        <div class="flex items-center justify-between mb-2">
+            <div class="flex items-center gap-2">
+                <span class="font-semibold text-sm text-emerald-400">{{ post.display_name }}</span>
+                <span class="text-xs text-slate-500" title="{{ post.author_key }}">{{ post.author_key[:12] }}</span>
+            </div>
+            <span class="text-xs text-slate-500">{{ post.timestamp | relative_time }}</span>
+        </div>
+
+        {% if post.reply_to %}
+        <div class="text-xs text-slate-500 mb-1">↩ replying to {{ post.reply_to[:12] }}…</div>
+        {% endif %}
+
+        <!-- Content -->
+        <p class="text-slate-200 whitespace-pre-wrap break-words mb-3">{{ post.content }}</p>
+
+        <!-- Reactions -->
+        <div id="reactions-{{ post.lxmf_hash }}" class="flex items-center gap-1 flex-wrap">
+            {% for r in post.reactions %}
+            <form hx-post="/htmx/react" hx-target="#reactions-{{ post.lxmf_hash }}" hx-swap="innerHTML" class="inline">
+                <input type="hidden" name="post_id" value="{{ post.lxmf_hash }}">
+                <input type="hidden" name="emoji_index" value="{{ r.index }}">
+                <button type="submit"
+                    class="bg-slate-700 hover:bg-slate-600 rounded-full px-2 py-0.5 text-xs transition">
+                    {{ r.emoji }} <span class="text-slate-400">{{ r.count }}</span>
+                </button>
+            </form>
+            {% endfor %}
+
+            <!-- Add reaction dropdown -->
+            <div class="relative inline-block" x-data="{ open: false }">
+                <button onclick="this.nextElementSibling.classList.toggle('hidden')"
+                    class="bg-slate-700 hover:bg-slate-600 rounded-full px-2 py-0.5 text-xs transition">+</button>
+                <div class="hidden absolute bottom-full left-0 mb-1 bg-slate-700 rounded-lg p-1 flex gap-1 z-10 shadow-lg">
+                    {% for emoji in emoji_set %}
+                    <form hx-post="/htmx/react" hx-target="#reactions-{{ post.lxmf_hash }}" hx-swap="innerHTML" class="inline">
+                        <input type="hidden" name="post_id" value="{{ post.lxmf_hash }}">
+                        <input type="hidden" name="emoji_index" value="{{ loop.index0 }}">
+                        <button type="submit" onclick="this.closest('.relative').querySelector('div').classList.add('hidden')"
+                            class="hover:bg-slate-600 rounded p-1 text-sm">{{ emoji }}</button>
+                    </form>
+                    {% endfor %}
+                </div>
+            </div>
+
+            <!-- Reply -->
+            <a href="/compose?reply_to={{ post.lxmf_hash }}"
+               class="bg-slate-700 hover:bg-slate-600 rounded-full px-2 py-0.5 text-xs text-slate-400 transition ml-auto">
+                Reply
+            </a>
+        </div>
+    </article>
+    {% endfor %}
+</div>
+{% endblock %}
