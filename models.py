@@ -1,11 +1,12 @@
 """MeshSocial data models — 5 SQLModel tables + init/dedup helpers."""
 
+import os
 import time
 from typing import Optional
 
 from sqlmodel import Field, Session, SQLModel, create_engine, select, text
 
-DATABASE_URL = "sqlite:///posts.db"
+DATABASE_URL = f"sqlite:///{os.environ.get('MESHSOCIAL_DB', 'posts.db')}"
 engine = create_engine(DATABASE_URL, connect_args={"check_same_thread": False})
 
 EMOJI_SET = ["❤️", "🔥", "👍", "😂", "😮", "😢", "👎", "🤝"]

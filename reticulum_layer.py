@@ -14,8 +14,12 @@ from models import (
     Post, Reaction, engine, save_post_if_new, upsert_profile, EMOJI_SET
 )
 
-IDENTITY_PATH = os.path.expanduser("~/.meshsocial_identity")
-LXMF_STORAGE = os.path.expanduser("~/.meshsocial_lxmf")
+IDENTITY_PATH = os.path.expanduser(
+    os.environ.get("MESHSOCIAL_IDENTITY", "~/.meshsocial_identity")
+)
+LXMF_STORAGE = os.path.expanduser(
+    os.environ.get("MESHSOCIAL_LXMF", "~/.meshsocial_lxmf")
+)
 
 # Module-level state
 _reticulum: Optional[RNS.Reticulum] = None
