@@ -170,10 +170,11 @@ def send_post(content: str, post_type: str = "post",
 
     # Save our own post locally
     lxmf_hash = RNS.prettyhexrep(RNS.Identity.full_hash(payload))
+    now = time.time()
     post = Post(
         lxmf_hash=lxmf_hash,
         author_key=get_address(),
-        timestamp=time.time(),
+        timestamp=now,
         post_type=post_type,
         reply_to=reply_to,
         content=content,
@@ -187,12 +188,12 @@ def send_post(content: str, post_type: str = "post",
         _notify_ws({
             "type": "new_post",
             "post": {
-                "lxmf_hash": post.lxmf_hash,
-                "author_key": post.author_key,
-                "timestamp": post.timestamp,
-                "post_type": post.post_type,
-                "reply_to": post.reply_to,
-                "content": post.content,
+                "lxmf_hash": lxmf_hash,
+                "author_key": get_address(),
+                "timestamp": now,
+                "post_type": post_type,
+                "reply_to": reply_to,
+                "content": content,
             },
         })
 
