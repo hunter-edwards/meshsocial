@@ -20,6 +20,13 @@ IDENTITY_PATH = os.path.expanduser(
 LXMF_STORAGE = os.path.expanduser(
     os.environ.get("MESHSOCIAL_LXMF", "~/.meshsocial_lxmf")
 )
+RNS_CONFIG_DIR = os.path.expanduser(
+    os.environ.get("MESHSOCIAL_RNS_CONFIG", "~/.meshsocial_rns")
+)
+# TCP port for Reticulum inter-node communication
+RNS_TCP_PORT = int(os.environ.get("MESHSOCIAL_RNS_PORT", "4242"))
+# Comma-separated list of TCP peers to connect to (e.g. "127.0.0.1:4242")
+RNS_TCP_PEERS = os.environ.get("MESHSOCIAL_RNS_PEERS", "")
 
 # Module-level state
 _reticulum: Optional[RNS.Reticulum] = None
@@ -41,6 +48,42 @@ def get_address() -> str:
     return ""
 
 
+def _write_rns_config(config_path: str):
+    """Generate a Reticulum config with TCP interfaces for local testing."""
+    interfaces = []
+
+    # Always run a TCP server so other instances can connect to us
+    interfaces.append(f"""
+  [[TCP Server]]
+    type = TCPServerInterface
+    listen_ip = 127.0.0.1
+    listen_port = {RNS_TCP_PORT}
+""")
+
+    # Connect to any specified peers
+    for i, peer in enumerate(RNS_TCP_PEERS.split(",")):
+        peer = peer.strip()
+        if not peer:
+            continue
+        host, port = peer.split(":")
+        interfaces.append(f"""
+  [[TCP Client {i}]]
+    type = TCPClientInterface
+    target_host = {host}
+    target_port = {port}
+""")
+
+    config = f"""[reticulum]
+  enable_transport = True
+  share_instance = No
+
+[interfaces]
+{"".join(interfaces)}
+"""
+    with open(config_path, "w") as f:
+        f.write(config)
+
+
 def start(loop: asyncio.AbstractEventLoop, ws_broadcast: Callable):
     """Initialize Reticulum, LXMF, and register message handler.
 
@@ -52,7 +95,11 @@ def start(loop: asyncio.AbstractEventLoop, ws_broadcast: Callable):
     _loop = loop
     _ws_broadcast = ws_broadcast
 
-    _reticulum = RNS.Reticulum()
+    # Create per-instance Reticulum config with TCP interfaces
+    os.makedirs(RNS_CONFIG_DIR, exist_ok=True)
+    config_path = os.path.join(RNS_CONFIG_DIR, "config")
+    _write_rns_config(config_path)
+    _reticulum = RNS.Reticulum(configdir=RNS_CONFIG_DIR)
 
     # Load or create persistent identity
     if os.path.exists(IDENTITY_PATH):
