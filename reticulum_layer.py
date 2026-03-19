@@ -35,6 +35,8 @@ _router: Optional[LXMF.LXMRouter] = None
 _local_node = None
 _loop: Optional[asyncio.AbstractEventLoop] = None
 _ws_broadcast: Optional[Callable] = None
+# Track discovered peer destination hashes for message delivery
+_known_peers: dict[bytes, float] = {}  # dest_hash -> last_seen timestamp
 
 
 def get_identity() -> Optional[RNS.Identity]:
@@ -123,7 +125,26 @@ def start(loop: asyncio.AbstractEventLoop, ws_broadcast: Callable):
     # Set incoming message callback
     _router.register_delivery_callback(_handle_incoming)
 
+    # Listen for LXMF delivery identity announcements from other nodes
+    RNS.Transport.register_announce_handler(_AnnounceHandler())
+
+    # Announce ourselves so other nodes discover us
+    _local_node.announce()
+
     RNS.log("MeshSocial Reticulum layer started")
+
+
+class _AnnounceHandler:
+    """Handles LXMF delivery announcements to discover peers."""
+    def __init__(self):
+        self.aspect_filter = "lxmf.delivery"
+
+    def received_announce(self, destination_hash, announced_identity, app_data):
+        if _identity and announced_identity.hash == _identity.hash:
+            return  # Ignore our own announcements
+        _known_peers[destination_hash] = time.time()
+        addr = RNS.prettyhexrep(destination_hash)
+        RNS.log(f"MeshSocial: Discovered peer {addr}")
 
 
 def _notify_ws(data: dict):
@@ -210,11 +231,6 @@ def send_post(content: str, post_type: str = "post",
     }
     payload = msgpack.packb(payload_data, use_bin_type=True)
 
-    # For Phase 1: announce ourselves so other nodes can discover us,
-    # and save the post locally. Direct delivery to specific peers
-    # happens via LXMF propagation.
-    _local_node.announce()
-
     # Save our own post locally
     lxmf_hash = RNS.prettyhexrep(RNS.Identity.full_hash(payload))
     now = time.time()
@@ -244,7 +260,51 @@ def send_post(content: str, post_type: str = "post",
             },
         })
 
+    # Send LXMF message to all known peers
+    _broadcast_to_peers(payload)
+
+    # Re-announce so new nodes can find us
+    _local_node.announce()
+
     return lxmf_hash
+
+
+def _broadcast_to_peers(payload: bytes):
+    """Send an LXMF message containing payload to all discovered peers."""
+    if not _router or not _identity or not _local_node:
+        return
+
+    if not _known_peers:
+        RNS.log("MeshSocial: No known peers to send to")
+        return
+
+    for dest_hash in list(_known_peers.keys()):
+        try:
+            # Look up the identity for this destination
+            peer_identity = RNS.Identity.recall(dest_hash)
+            if peer_identity is None:
+                RNS.log(f"MeshSocial: No identity cached for {RNS.prettyhexrep(dest_hash)}, skipping")
+                continue
+
+            dest = RNS.Destination(
+                peer_identity,
+                RNS.Destination.OUT,
+                RNS.Destination.SINGLE,
+                "lxmf",
+                "delivery",
+            )
+
+            lxm = LXMF.LXMessage(
+                dest,
+                _local_node,
+                payload,
+                desired_method=LXMF.LXMessage.DIRECT,
+            )
+
+            _router.handle_outbound(lxm)
+            RNS.log(f"MeshSocial: Sent post to {RNS.prettyhexrep(dest_hash)}")
+        except Exception as e:
+            RNS.log(f"MeshSocial: Failed to send to {RNS.prettyhexrep(dest_hash)}: {e}")
 
 
 def send_reaction(post_hash: str, emoji_index: int) -> bool:
