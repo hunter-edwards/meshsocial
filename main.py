@@ -119,8 +119,12 @@ async def compose(request: Request, reply_to: str = ""):
 @app.get("/network", response_class=HTMLResponse)
 async def network(request: Request):
     peers = reticulum_layer.get_network_peers()
-    # Enrich with profile data
+    # Enrich with profile data and follow status
     with Session(engine) as session:
+        followed_keys = {
+            f.following_key
+            for f in session.exec(select(Follow)).all()
+        }
         for peer in peers:
             profile = session.exec(
                 select(Profile).where(Profile.node_key == peer["address"])
@@ -131,6 +135,7 @@ async def network(request: Request):
             else:
                 peer["display_name"] = None
                 peer["last_seen"] = None
+            peer["is_followed"] = peer["address"] in followed_keys
     return templates.TemplateResponse("network.html", {
         "request": request,
         "peers": peers,
@@ -219,6 +224,46 @@ async def htmx_post(request: Request, content: str = Form(...),
     reply_ref = reply_to if reply_to else None
     reticulum_layer.send_post(content, post_type, reply_ref)
     return RedirectResponse("/", status_code=303)
+
+
+@app.post("/htmx/follow", response_class=HTMLResponse)
+async def htmx_follow(request: Request, key: str = Form(...),
+                       display_name: str = Form("")):
+    """Handle follow from network page, return updated button HTML."""
+    with Session(engine) as session:
+        existing = session.exec(
+            select(Follow).where(Follow.following_key == key)
+        ).first()
+        if not existing:
+            session.add(Follow(following_key=key, display_name=display_name or None))
+            session.commit()
+    return HTMLResponse(f'''<form hx-post="/htmx/unfollow" hx-target="#follow-{key[:12]}" hx-swap="innerHTML" class="inline">
+    <input type="hidden" name="key" value="{key}">
+    <button type="submit"
+        class="text-xs bg-slate-700 hover:bg-slate-600 text-red-400 px-3 py-1 rounded transition">
+        Unfollow
+    </button>
+</form>''')
+
+
+@app.post("/htmx/unfollow", response_class=HTMLResponse)
+async def htmx_unfollow(request: Request, key: str = Form(...)):
+    """Handle unfollow from network page, return updated button HTML."""
+    with Session(engine) as session:
+        follow = session.exec(
+            select(Follow).where(Follow.following_key == key)
+        ).first()
+        if follow:
+            session.delete(follow)
+            session.commit()
+    return HTMLResponse(f'''<form hx-post="/htmx/follow" hx-target="#follow-{key[:12]}" hx-swap="innerHTML" class="inline">
+    <input type="hidden" name="key" value="{key}">
+    <input type="hidden" name="display_name" value="">
+    <button type="submit"
+        class="text-xs bg-slate-700 hover:bg-slate-600 text-emerald-400 px-3 py-1 rounded transition">
+        Follow
+    </button>
+</form>''')
 
 
 @app.post("/htmx/react", response_class=HTMLResponse)

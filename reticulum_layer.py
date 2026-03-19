@@ -11,7 +11,7 @@ import LXMF
 from sqlmodel import Session
 
 from models import (
-    Post, Reaction, engine, save_post_if_new, upsert_profile, EMOJI_SET
+    Post, Profile, Reaction, engine, save_post_if_new, upsert_profile, EMOJI_SET
 )
 
 IDENTITY_PATH = os.path.expanduser(
@@ -181,11 +181,20 @@ def _handle_incoming(message):
             is_new = save_post_if_new(session, post)
             if is_new:
                 upsert_profile(session, sender_key)
+                # Look up display name for WS payload
+                profile = session.exec(
+                    select(Profile).where(Profile.node_key == sender_key)
+                ).first()
+                display_name = (
+                    profile.display_name if profile and profile.display_name
+                    else sender_key[:12]
+                )
                 _notify_ws({
                     "type": "new_post",
                     "post": {
                         "lxmf_hash": post.lxmf_hash,
                         "author_key": post.author_key,
+                        "display_name": display_name,
                         "timestamp": post.timestamp,
                         "post_type": post.post_type,
                         "reply_to": post.reply_to,
@@ -253,6 +262,7 @@ def send_post(content: str, post_type: str = "post",
             "post": {
                 "lxmf_hash": lxmf_hash,
                 "author_key": get_address(),
+                "display_name": get_address()[:12],
                 "timestamp": now,
                 "post_type": post_type,
                 "reply_to": reply_to,

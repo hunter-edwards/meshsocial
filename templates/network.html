@@ -32,8 +32,17 @@
             {% endif %}
         </div>
         <!-- Follow/unfollow -->
-        <div class="mt-2">
-            <form hx-post="/api/follow" hx-swap="none" class="inline">
+        <div class="mt-2" id="follow-{{ peer.address[:12] }}">
+            {% if peer.is_followed %}
+            <form hx-post="/htmx/unfollow" hx-target="#follow-{{ peer.address[:12] }}" hx-swap="innerHTML" class="inline">
+                <input type="hidden" name="key" value="{{ peer.address }}">
+                <button type="submit"
+                    class="text-xs bg-slate-700 hover:bg-slate-600 text-red-400 px-3 py-1 rounded transition">
+                    Unfollow
+                </button>
+            </form>
+            {% else %}
+            <form hx-post="/htmx/follow" hx-target="#follow-{{ peer.address[:12] }}" hx-swap="innerHTML" class="inline">
                 <input type="hidden" name="key" value="{{ peer.address }}">
                 <input type="hidden" name="display_name" value="{{ peer.display_name or '' }}">
                 <button type="submit"
@@ -41,6 +50,7 @@
                     Follow
                 </button>
             </form>
+            {% endif %}
         </div>
     </div>
     {% endfor %}

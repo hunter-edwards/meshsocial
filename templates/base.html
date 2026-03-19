@@ -10,6 +10,7 @@
     <script src="https://unpkg.com/htmx.org@2.0.4"></script>
     <script src="https://unpkg.com/htmx-ext-ws@2.0.1/ws.js"></script>
     <link rel="stylesheet" href="/static/style.css">
+    <script>window._emojiSet = {{ emoji_set | tojson }};</script>
 </head>
 <body class="h-full bg-slate-900 text-slate-100" hx-ext="ws" ws-connect="/ws">
     <!-- Nav -->
@@ -37,15 +38,74 @@
 
     <!-- WebSocket handler for live updates -->
     <script>
+        function relativeTime(ts) {
+            const diff = Date.now() / 1000 - ts;
+            if (diff < 60) return 'just now';
+            if (diff < 3600) return Math.floor(diff / 60) + 'm ago';
+            if (diff < 86400) return Math.floor(diff / 3600) + 'h ago';
+            return Math.floor(diff / 86400) + 'd ago';
+        }
+
+        function escapeHtml(text) {
+            const div = document.createElement('div');
+            div.textContent = text;
+            return div.innerHTML;
+        }
+
         document.body.addEventListener('htmx:wsMessage', function(event) {
             try {
                 const data = JSON.parse(event.detail.message);
                 if (data.type === 'new_post') {
-                    // Reload feed if we're on the feed page
                     const feedContainer = document.getElementById('feed-container');
-                    if (feedContainer) {
-                        window.location.reload();
-                    }
+                    if (!feedContainer) return;
+
+                    // Remove "No posts yet" placeholder if present
+                    const placeholder = feedContainer.querySelector('.text-center.py-16');
+                    if (placeholder) placeholder.remove();
+
+                    const post = data.post;
+                    const displayName = post.display_name || post.author_key.substring(0, 12);
+                    const replyHtml = post.reply_to
+                        ? `<div class="text-xs text-slate-500 mb-1">↩ replying to ${escapeHtml(post.reply_to.substring(0, 12))}…</div>`
+                        : '';
+
+                    const article = document.createElement('article');
+                    article.className = 'bg-slate-800 rounded-lg p-4 mb-3 border border-slate-700';
+                    article.innerHTML = `
+                        <div class="flex items-center justify-between mb-2">
+                            <div class="flex items-center gap-2">
+                                <span class="font-semibold text-sm text-emerald-400">${escapeHtml(displayName)}</span>
+                                <span class="text-xs text-slate-500" title="${escapeHtml(post.author_key)}">${escapeHtml(post.author_key.substring(0, 12))}</span>
+                            </div>
+                            <span class="text-xs text-slate-500">${relativeTime(post.timestamp)}</span>
+                        </div>
+                        ${replyHtml}
+                        <p class="text-slate-200 whitespace-pre-wrap break-words mb-3">${escapeHtml(post.content)}</p>
+                        <div id="reactions-${escapeHtml(post.lxmf_hash)}" class="flex items-center gap-1 flex-wrap">
+                            <div class="relative inline-block">
+                                <button onclick="this.nextElementSibling.classList.toggle('hidden')"
+                                    class="bg-slate-700 hover:bg-slate-600 rounded-full px-2 py-0.5 text-xs transition">+</button>
+                                <div class="hidden absolute bottom-full left-0 mb-1 bg-slate-700 rounded-lg p-1 flex gap-1 z-10 shadow-lg">
+                                    ${window._emojiSet.map((emoji, idx) => `
+                                        <form hx-post="/htmx/react" hx-target="#reactions-${escapeHtml(post.lxmf_hash)}" hx-swap="innerHTML" class="inline">
+                                            <input type="hidden" name="post_id" value="${escapeHtml(post.lxmf_hash)}">
+                                            <input type="hidden" name="emoji_index" value="${idx}">
+                                            <button type="submit" onclick="this.closest('.relative').querySelector('div').classList.add('hidden')"
+                                                class="hover:bg-slate-600 rounded p-1 text-sm">${emoji}</button>
+                                        </form>
+                                    `).join('')}
+                                </div>
+                            </div>
+                            <a href="/compose?reply_to=${encodeURIComponent(post.lxmf_hash)}"
+                               class="bg-slate-700 hover:bg-slate-600 rounded-full px-2 py-0.5 text-xs text-slate-400 transition ml-auto">
+                                Reply
+                            </a>
+                        </div>
+                    `;
+
+                    feedContainer.prepend(article);
+                    // Re-process HTMX attributes on new content
+                    htmx.process(article);
                 } else if (data.type === 'reaction') {
                     // Could update reaction counts in-place
                 }
